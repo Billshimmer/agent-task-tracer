@@ -1,0 +1,8 @@
+{
+  "session_id": "test-session",
+  "transcript_path": "/tmp/transcript.jsonl",
+  "cwd": "/tmp/test-project",
+  "permission_mode": "ask",
+  "hook_event_name": "UserPromptSubmit",
+  "user_prompt": "在当前目录下开发一个 hook，记录 Codex 和 Claude Code 的任务耗时、复杂度和内容。"
+}

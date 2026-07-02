@@ -1,5 +1,7 @@
 # Agent Task Tracer
 
+Local-first personal AI context loop for Code Agent conversations.
+
 Agent Task Tracer 是一个本地 hook 追踪工具，用于记录 Codex 和 Claude Code 的 session 级任务轨迹。它从 `SessionStart` 和 `SessionEnd` hook 的标准输入读取事件数据，生成任务耗时、任务内容、复杂度评估和检索索引。
 
 项目是单文件 Python 工具，不依赖第三方包，适合直接接入本机 Codex / Claude Code 配置。

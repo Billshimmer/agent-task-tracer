@@ -6,6 +6,26 @@ Agent Task Tracer 是一个本地 hook 追踪工具，用于记录 Codex 和 Cla
 
 项目是单文件 Python 工具，不依赖第三方包，适合直接接入本机 Codex / Claude Code 配置。
 
+## 快速开始
+
+```bash
+git clone git@github.com:Billshimmer/agent-task-tracer.git
+cd agent-task-tracer
+python3 -m py_compile tracer.py
+```
+
+选择需要接入的工具：
+
+```bash
+# Codex
+python3 tracer.py --agent codex < examples/session-start.json
+
+# Claude Code
+python3 tracer.py --agent claude < examples/session-start.json
+```
+
+确认脚本可运行后，把 `tracer.py` 配置到 Codex 或 Claude Code 的 `SessionStart` / `SessionEnd` hooks 中。配置完成后，新 session 会自动写入 `~/tracing`。
+
 ## 功能概览
 
 - 记录 Codex 与 Claude Code 的 session 开始时间、结束时间和总耗时。
@@ -35,6 +55,182 @@ agent-task-tracer/
 - `examples/session-start.json`：模拟 `SessionStart` hook 输入。
 - `examples/session-end.json`：模拟 `SessionEnd` hook 输入。
 - `examples/user-prompt-submit.json`、`examples/stop.json`：历史/调试用示例，当前默认不接入这两个事件。
+
+## 安装
+
+### 前置条件
+
+- macOS / Linux / WSL。
+- Python 3.10+，仅使用标准库。
+- 已安装 Codex 或 Claude Code。
+- 如需从 GitHub 拉取代码，先配置 GitHub SSH key 或 HTTPS token。
+
+### 拉取代码
+
+推荐使用 SSH：
+
+```bash
+git clone git@github.com:Billshimmer/agent-task-tracer.git
+cd agent-task-tracer
+```
+
+也可以使用 HTTPS：
+
+```bash
+git clone https://github.com/Billshimmer/agent-task-tracer.git
+cd agent-task-tracer
+```
+
+### 本地检查
+
+```bash
+python3 -m py_compile tracer.py
+chmod +x tracer.py
+mkdir -p ~/tracing/.codex ~/tracing/.claude
+```
+
+### 安装位置
+
+脚本可以放在任意目录。hook 配置里需要写绝对路径，例如：
+
+```text
+/Users/fangsong/agent-task-tracer/tracer.py
+```
+
+如果你把仓库 clone 到其他位置，下面配置示例中的路径也要对应替换。
+
+## 使用
+
+### 接入 Codex
+
+编辑 `~/.codex/hooks.json`，添加或合并以下配置：
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+如果文件里已经有其他 hooks，不要覆盖整个文件，只把 `SessionStart` 和 `SessionEnd` 对应条目合并进去。
+
+### 接入 Claude Code
+
+编辑 `~/.claude/settings.json` 的 `hooks` 字段，添加或合并以下配置：
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Claude Code 的 `settings.json` 通常还包含 `env`、`permissions`、`mcpServers` 等字段，接入时只改 `hooks` 部分。
+
+### 验证记录
+
+启动一次新的 Codex 或 Claude Code session，结束后查看：
+
+```bash
+find ~/tracing -maxdepth 3 -type f -print
+tail -n 5 ~/tracing/sessions-index.jsonl
+tail -n 5 ~/tracing/content-index.jsonl
+```
+
+查看某个 session 的完整记录：
+
+```bash
+cat ~/tracing/.codex/sessions/<session_id>.json
+cat ~/tracing/.claude/sessions/<session_id>.json
+```
+
+### 查询任务内容
+
+`content-index.jsonl` 每行是一条用户任务内容记录，可以用 `rg` 快速检索：
+
+```bash
+rg "部署|修复|README|hook" ~/tracing/content-index.jsonl
+```
+
+按 agent 查看 session 快照：
+
+```bash
+tail -n 20 ~/tracing/.codex/tasks.jsonl
+tail -n 20 ~/tracing/.claude/tasks.jsonl
+```
+
+### 自定义输出目录
+
+默认写入 `~/tracing`。如果希望写到其他目录，在 hook 命令前加环境变量：
+
+```json
+{
+  "type": "command",
+  "command": "AGENT_TASK_TRACING_ROOT=/path/to/tracing /usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent codex",
+  "timeout": 10
+}
+```
+
+### 卸载或暂停
+
+从以下配置中移除对应 hook 条目即可：
+
+- Codex：`~/.codex/hooks.json`
+- Claude Code：`~/.claude/settings.json`
+
+历史数据不会自动删除。如需清理：
+
+```bash
+rm -rf ~/tracing/.codex ~/tracing/.claude ~/tracing/sessions-index.jsonl ~/tracing/content-index.jsonl
+```
 
 ## Hook 触发策略
 
@@ -155,79 +351,6 @@ export AGENT_TASK_TRACER_LLM_TIMEOUT=20
 - 在超时时间内返回。
 
 脚本会把结果写入 `llm_complexity`。命令失败不会阻断 hook。
-
-## 接入方式
-
-Codex 用户配置示例：
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent codex",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent codex",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-Claude Code 用户配置示例：
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent claude",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/usr/bin/python3 /Users/fangsong/agent-task-tracer/tracer.py --agent claude",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  }
-}
-```
-
-当前本机已接入：
-
-- `~/.codex/hooks.json`
-- `~/.claude/settings.json`
 
 ## 手动验证
 
